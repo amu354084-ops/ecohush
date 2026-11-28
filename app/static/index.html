@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ERP Local Enterprise</title>
   <style>
     :root {
@@ -1587,6 +1587,193 @@
         display: flex;
         flex-direction: column;
         justify-content: center;
+      }
+    }
+
+    /* ===== Phone layout (only screens up to 600px; desktop is not affected) ===== */
+    @media (max-width: 600px) {
+      /* Forms used to stretch the single grid column to their widest field and were cut off on the right. */
+      .orders-shell,
+      .user-management {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .orders-shell>*,
+      .user-management>*,
+      .workspace .card,
+      .workspace .field,
+      .workspace fieldset {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .workspace input,
+      .workspace select,
+      .workspace textarea {
+        max-width: 100%;
+      }
+
+      .guide-panel,
+      .guide-panel * {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+
+      .guide-panel pre,
+      .guide-panel code {
+        white-space: pre-wrap;
+      }
+
+      /* Compact top bar that stays reachable while scrolling. */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        min-height: 0;
+        padding: 8px 12px;
+        gap: 8px;
+      }
+
+      .topbar-left {
+        width: 100%;
+      }
+
+      .topbar-title {
+        font-size: 17px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        overflow-wrap: normal;
+      }
+
+      .topbar-right {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .topbar-right .toolbar-btn,
+      .topbar-right .user-pill {
+        min-height: 40px;
+        padding: 6px 4px;
+        font-size: 12px;
+        justify-content: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .topbar-right .user-pill .avatar {
+        display: none;
+      }
+
+      .topbar-right .user-pill #profile-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .expense-breakdown {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .status-permission {
+        flex-wrap: wrap;
+        gap: 8px 14px;
+      }
+
+      .chart-toolbar,
+      .chart-toolbar .legend {
+        flex-wrap: wrap;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      .dashboard-hero {
+        padding: 14px 16px;
+        border-radius: 14px;
+        margin-bottom: 12px;
+      }
+
+      .dashboard-hero h2 {
+        font-size: 22px;
+      }
+
+      .dashboard-hero p {
+        display: none;
+      }
+
+      /* Tables become cards: every cell shows its column name ("Долг: 300.00"). */
+      .table.table-cards,
+      .table.table-cards tbody,
+      .table.table-cards tr,
+      .table.table-cards td {
+        display: block;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .card:has(> .table.table-cards),
+      div:has(> .table.table-cards) {
+        overflow-x: visible;
+      }
+
+      .table.table-cards tr:has(> th) {
+        display: none;
+      }
+
+      .table.table-cards tr {
+        margin: 0 0 10px;
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel, #fff);
+        box-shadow: 0 1px 2px rgba(9, 27, 44, .05);
+      }
+
+      .table.table-cards td,
+      .table.table-cards td:first-child,
+      .table.table-cards td:last-child {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 7px 0;
+        text-align: right;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        border-bottom: 1px dashed var(--line);
+      }
+
+      .table.table-cards td:last-child {
+        border-bottom: 0;
+      }
+
+      .table.table-cards td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        max-width: 48%;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+        text-align: left;
+        text-transform: uppercase;
+        letter-spacing: .03em;
+      }
+
+      .table.table-cards td[data-label=""]::before {
+        content: none;
+      }
+
+      .table.table-cards td:not([data-label]),
+      .table.table-cards td.clients-empty {
+        justify-content: center;
+        text-align: center;
+      }
+
+      .table.table-cards td button {
+        min-height: 40px;
       }
     }
   </style>

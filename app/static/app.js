@@ -121,6 +121,7 @@ function showView(view) {
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.getAttribute('data-view') === view);
   });
+  updateTopbarTitle(view);
 
   if (view === 'formula') loadFormulaData();
   if (view === 'finance') loadFinance();
@@ -3567,4 +3568,65 @@ document.addEventListener('DOMContentLoaded', () => {
   window.loadWarehouseFormSelectors = loadWarehouseFormSelectors;
   window.loadCounterpartiesForSales = loadCounterpartiesForSales;
   window.loadSaleProducts = loadSaleProducts;
+});
+
+// ===== Phone friendliness =====
+// The top bar shows the name of the open section (it used to say "Дашборд" everywhere).
+const DEFAULT_TOPBAR_TITLE = 'Дашборд и бизнес-панель';
+function updateTopbarTitle(view) {
+  const title = document.querySelector('.topbar-title');
+  if (!title) return;
+  if (view === 'dashboard') {
+    title.textContent = DEFAULT_TOPBAR_TITLE;
+    return;
+  }
+  const button = document.querySelector(`.nav-btn[data-view="${view}"]`);
+  const text = button
+    ? Array.from(button.childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent.trim())
+      .join(' ')
+      .trim()
+    : '';
+  title.textContent = text || DEFAULT_TOPBAR_TITLE;
+}
+
+// On phones tables are shown as cards: every cell gets the name of its column, so the
+// card reads "Клиент: …  Долг: …".  Desktop keeps normal tables (see index.html CSS).
+const CARD_TABLE_EXCLUDED = new Set(['users-table']);
+function labelTableCells(table) {
+  if (CARD_TABLE_EXCLUDED.has(table.id)) return;
+  const rows = Array.from(table.rows);
+  const headerRow = rows.find((row) => row.querySelector('th'));
+  if (!headerRow) {
+    // "Данные отсутствуют" placeholder: no columns, just keep it inside the screen.
+    if (!rows.length || table.querySelector('td.clients-empty')) table.classList.add('table-cards');
+    return;
+  }
+  const labels = Array.from(headerRow.cells).map((cell) => cell.textContent.trim());
+  rows.forEach((row) => {
+    if (row === headerRow || row.querySelector('th')) return;
+    Array.from(row.cells).forEach((cell, index) => {
+      if (cell.colSpan > 1) return;
+      const label = labels[index] ?? '';
+      if (cell.dataset.label !== label) cell.dataset.label = label;
+    });
+  });
+  table.classList.add('table-cards');
+}
+
+let tableLabelScheduled = false;
+function scheduleTableLabels() {
+  if (tableLabelScheduled) return;
+  tableLabelScheduled = true;
+  requestAnimationFrame(() => {
+    tableLabelScheduled = false;
+    document.querySelectorAll('table.table').forEach(labelTableCells);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  scheduleTableLabels();
+  // Tables are filled in by many loaders; watching the page keeps every new row labelled.
+  new MutationObserver(scheduleTableLabels).observe(document.body, { childList: true, subtree: true });
 });
