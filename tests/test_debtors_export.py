@@ -111,3 +111,32 @@ async def test_returned_order_leaves_no_debt_in_export(session):
     workbook = load_workbook(BytesIO(data))
     assert list(workbook["Должники"].iter_rows(min_row=2, values_only=True)) == []
     assert list(workbook["Неоплаченные продажи"].iter_rows(min_row=2, values_only=True)) == []
+
+
+@pytest.mark.asyncio
+async def test_invoice_shows_previous_debt_without_counting_the_order_twice(session):
+    from app.services.debtors import client_debt_total
+
+    gel, powder, seller, client = await _setup(session)
+    session.add(ManualDebt(counterparty_id=client.id, amount=Decimal("150"), description="старый долг"))
+    await session.flush()
+    order = await _delivered_order(session, gel, powder, seller, client, paid="0")  # this order: debt 460
+
+    assert await client_debt_total(session, client.id) == Decimal("610.00")
+    previous = await client_debt_total(session, client.id, exclude_sale_id=order.sale_id)
+    assert previous == Decimal("150.00")
+
+    await session.refresh(order, attribute_names=["items", "client", "courier"])
+    for line in order.items:
+        await session.refresh(line, attribute_names=["item"])
+    html = invoice_html(order, previous_debt=previous)
+    assert "Прежний долг клиента:</th><td>150.00" in html
+    assert "Итого с учётом долга:</th><td><b>610.00" in html
+
+
+def test_invoice_without_previous_debt_has_no_debt_block():
+    order = SimpleNamespace(
+        created_at=__import__("datetime").datetime(2026, 12, 5, 10, 0), items=[], discount_amount=Decimal(0),
+        invoice_number="20261205-0001", id=1, client=None, courier=None, status="ACCEPTED",
+    )
+    assert "Прежний долг" not in invoice_html(order, previous_debt=Decimal(0))

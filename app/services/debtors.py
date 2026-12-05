@@ -84,6 +84,19 @@ def client_debt_select(as_of: date | None = None, q: str | None = None):
     return stmt
 
 
+async def client_debt_total(session: AsyncSession, client_id: int, exclude_sale_id: int | None = None) -> Decimal:
+    """Unpaid sales plus manual debts of one client (same figure as the "Должники" tab).
+
+    ``exclude_sale_id`` leaves out one sale, e.g. the order's own sale on its invoice.
+    """
+    sales_debt = select(func.coalesce(func.sum(Sale.debt_amount), 0)).where(Sale.counterparty_id == client_id)
+    if exclude_sale_id is not None:
+        sales_debt = sales_debt.where(Sale.id != exclude_sale_id)
+    manual = select(func.coalesce(func.sum(ManualDebt.amount), 0)).where(ManualDebt.counterparty_id == client_id)
+    total = Decimal(str(await session.scalar(sales_debt) or 0)) + Decimal(str(await session.scalar(manual) or 0))
+    return money(total)
+
+
 def _local(value: datetime | None) -> datetime | None:
     """Excel cannot store time zones: show the local (Dushanbe) time without offset."""
     if value is None:

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth_dependencies import ALL_PERMISSIONS, SECTION_DEFAULT_ROLES, current_user, get_session, require_roles, require_section, user_permissions
 from app.models.schema import Counterparty, Item, ItemType, Order, OrderItem, OrderPaymentType, OrderStatus, Sale, User
 from app.services.auth import create_token, hash_password, verify_password
+from app.services.debtors import client_debt_total
 from app.services.invoice import invoice_html
 from app.services.timezone import get_app_timezone, to_db_datetime
 from app.services.orders import _recover_legacy_sale_id, accept_order, create_order, delete_order, reject_order, reverse_delivered_order, transition_order, update_order
@@ -535,7 +536,12 @@ async def order_invoice(
     _ensure_own_order(user, order)
     if order.status not in (OrderStatus.ACCEPTED, OrderStatus.IN_TRANSIT, OrderStatus.DELIVERED):
         raise HTTPException(status_code=404, detail="Накладная доступна только для принятых и доставленных заказов")
-    return HTMLResponse(invoice_html(order))
+    # Earlier unpaid debt of the shop; a delivered order's own sale is not counted twice.
+    previous_debt = (
+        await client_debt_total(session, order.client_id, exclude_sale_id=order.sale_id)
+        if order.client_id is not None else None
+    )
+    return HTMLResponse(invoice_html(order, previous_debt=previous_debt))
 
 
 @router.post("/orders/{order_id}/accept")

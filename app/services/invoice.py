@@ -83,7 +83,21 @@ def _general_discount_note(amounts) -> str:
     )
 
 
-def invoice_html(order, company_name: str = "ECO KHUSH") -> str:
+def _previous_debt_block(previous_debt: Decimal | None, order_total: Decimal) -> str:
+    """Client's earlier unpaid debt, so the shop sees the full amount it owes."""
+    debt = Decimal(previous_debt or 0).quantize(Decimal("0.01"))
+    if debt <= 0:
+        return ""
+    return (
+        "<div class='totals'><table>"
+        f"<tr><th>Сумма этого заказа:</th><td>{order_total:.2f}</td></tr>"
+        f"<tr><th>Прежний долг клиента:</th><td>{debt:.2f}</td></tr>"
+        f"<tr><th>Итого с учётом долга:</th><td><b>{order_total + debt:.2f}</b></td></tr>"
+        "</table></div>"
+    )
+
+
+def invoice_html(order, company_name: str = "ECO KHUSH", previous_debt: Decimal | None = None) -> str:
     months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
     created = order.created_at
     date_text = f"{created.day:02d} {months[created.month - 1]} {created.year} г. {created:%H:%M}"
@@ -98,7 +112,7 @@ def invoice_html(order, company_name: str = "ECO KHUSH") -> str:
     general_note = _general_discount_note(amounts)
     return f"""<!doctype html><html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Заказ клиента №{escape(order.invoice_number or str(order.id))}</title><style>
 *{{box-sizing:border-box}}body{{margin:0;background:#eef1f4;color:#17212b;font:12px/1.35 Arial,sans-serif}}.invoice{{max-width:900px;margin:14px auto;padding:20px;background:#fff;box-shadow:0 8px 25px #17212b1a}}.toolbar{{display:flex;justify-content:flex-end;margin-bottom:10px}}button{{border:0;border-radius:7px;background:#1769aa;color:white;padding:8px 12px;font-weight:700;cursor:pointer}}h1{{font-size:16px;line-height:1.25;margin:0 0 12px;border-bottom:1px solid #17212b;padding-bottom:6px}}.meta{{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-bottom:12px;font-size:10px}}.meta b{{display:inline-block;min-width:90px}}table{{width:100%;border-collapse:collapse;font-size:10px}}th,td{{border:1px solid #9ba7b2;padding:4px 3px;text-align:right}}th:nth-child(2),td:nth-child(2){{text-align:left}}th{{background:#e9eef2;font-size:9px}}.totals{{margin:8px 0 4px;display:flex;justify-content:flex-end}}.totals table{{width:360px}}.words{{margin-top:6px;font-size:10px}}.signatures{{display:flex;justify-content:space-between;margin-top:22px;font-size:10px}}@media(max-width:700px){{.invoice{{margin:0;padding:12px;box-shadow:none}}.meta{{grid-template-columns:1fr}}table{{font-size:9px}}th,td{{padding:3px 2px}}.signatures{{gap:12px;font-size:9px}}}}@media print{{body{{background:#fff;font-size:10px}}.invoice{{margin:0;max-width:none;padding:0;box-shadow:none;page-break-inside:avoid;break-inside:avoid-page}}h1{{font-size:14px;margin-bottom:8px}}.meta{{margin-bottom:8px}}.signatures{{margin-top:14px}}.toolbar{{display:none}}@page{{size:A4;margin:8mm}}}}
-</style></head><body><main class='invoice'><div class='toolbar'><button onclick='window.print()' aria-label='Печать'>🖨 Печать / Скачать PDF</button></div><h1>Заказ клиента №{escape(order.invoice_number or str(order.id))} от {date_text}</h1><div class='meta'><div><b>Исполнитель:</b> {escape(company_name)}</div><div><b>Заказчик:</b> {escape(order.client.name if order.client else "")}</div><div><b>Курьер:</b> {escape(order.courier.full_name if order.courier and order.courier.full_name else order.courier.username if order.courier else "")}</div><div><b>Статус:</b> {escape(str(order.status))}</div></div><table><thead><tr><th>№</th><th>Товары</th><th>Кол-во</th><th>Цена</th><th>Сумма без скидки</th><th>Скидка</th><th>Сумма</th></tr></thead><tbody>{''.join(rows)}</tbody><tfoot><tr><th colspan='4'>Итого:</th><th>{subtotal:.2f}</th><th>{discount_total:.2f}</th><th>{total:.2f}</th></tr></tfoot></table>{general_note}<p>Всего наименований {len(order.items)}, на сумму {total:.2f} сомони.</p><p class='words'><b>Сумма прописью:</b> {amount_in_words(total)}</p><div class='signatures'><span>Исполнитель __________________</span><span>Заказчик __________________</span></div></main></body></html>"""
+</style></head><body><main class='invoice'><div class='toolbar'><button onclick='window.print()' aria-label='Печать'>🖨 Печать / Скачать PDF</button></div><h1>Заказ клиента №{escape(order.invoice_number or str(order.id))} от {date_text}</h1><div class='meta'><div><b>Исполнитель:</b> {escape(company_name)}</div><div><b>Заказчик:</b> {escape(order.client.name if order.client else "")}</div><div><b>Курьер:</b> {escape(order.courier.full_name if order.courier and order.courier.full_name else order.courier.username if order.courier else "")}</div><div><b>Статус:</b> {escape(str(order.status))}</div></div><table><thead><tr><th>№</th><th>Товары</th><th>Кол-во</th><th>Цена</th><th>Сумма без скидки</th><th>Скидка</th><th>Сумма</th></tr></thead><tbody>{''.join(rows)}</tbody><tfoot><tr><th colspan='4'>Итого:</th><th>{subtotal:.2f}</th><th>{discount_total:.2f}</th><th>{total:.2f}</th></tr></tfoot></table>{general_note}{_previous_debt_block(previous_debt, total)}<p>Всего наименований {len(order.items)}, на сумму {total:.2f} сомони.</p><p class='words'><b>Сумма прописью:</b> {amount_in_words(total)}</p><div class='signatures'><span>Исполнитель __________________</span><span>Заказчик __________________</span></div></main></body></html>"""
 
 
 def sale_invoice_html(sale, company_name: str = "ECO KHUSH") -> str:
