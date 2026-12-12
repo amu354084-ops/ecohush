@@ -1590,6 +1590,89 @@
       }
     }
 
+    /* ===== "Мой результат" in Orders: personal numbers of the employee ===== */
+    .my-results-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .my-results-head h3 {
+      margin: 0;
+    }
+
+    .my-results-head select {
+      width: auto;
+      min-width: 140px;
+    }
+
+    .my-results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+
+    .my-result {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: linear-gradient(180deg, #f3f8ff, #fff);
+      min-width: 0;
+    }
+
+    .my-result.good {
+      background: linear-gradient(180deg, #f3fffb, #fff);
+    }
+
+    .my-result.warn {
+      background: linear-gradient(180deg, #fff7ed, #fff);
+    }
+
+    .my-result span {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+    }
+
+    .my-result b {
+      font-size: 22px;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+
+    .my-result small {
+      font-size: 12px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 600px) {
+      .my-results-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .my-result {
+        padding: 8px 10px;
+      }
+
+      .my-result b {
+        font-size: 18px;
+      }
+
+      .my-results-head select {
+        min-width: 0;
+        max-width: 55%;
+      }
+    }
+
     /* ===== Phone layout (only screens up to 600px; desktop is not affected) ===== */
     @media (max-width: 600px) {
       /* Forms used to stretch the single grid column to their widest field and were cut off on the right. */
@@ -2373,6 +2456,26 @@
 
       <section class="workspace" data-view="orders">
         <div class="orders-shell">
+          <div class="card my-results" id="my-results-card">
+            <div class="my-results-head">
+              <h3 id="my-results-title">Мой результат</h3>
+              <select id="my-results-period" aria-label="Период">
+                <option value="today">Сегодня</option>
+                <option value="week">7 дней</option>
+                <option value="month" selected>Этот месяц</option>
+                <option value="prev">Прошлый месяц</option>
+                <option value="all">Всё время</option>
+              </select>
+            </div>
+            <div class="my-results-grid">
+              <div class="my-result"><span>Дал заявок</span><b id="my-created-count">0</b><small id="my-created-amount">0.00 сом</small></div>
+              <div class="my-result good"><span>Доставлено</span><b id="my-delivered-count">0</b><small id="my-delivered-amount">0.00 сом</small></div>
+              <div class="my-result"><span>Оплачено</span><b id="my-paid-amount">0.00</b><small>по доставленным</small></div>
+              <div class="my-result warn"><span>В долг</span><b id="my-debt-amount">0.00</b><small>не оплачено</small></div>
+              <div class="my-result"><span>В работе</span><b id="my-active-count">0</b><small id="my-active-detail">ждут / приняты / в пути</small></div>
+              <div class="my-result"><span>Клиентов</span><b id="my-clients-count">0</b><small id="my-rejected-detail">отклонено: 0</small></div>
+            </div>
+          </div>
           <div class="card" id="courier-order-panel">
             <h3>Новая заявка</h3>
             <div class="field"><label>Клиент</label><select id="order-client"></select></div>

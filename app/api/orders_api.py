@@ -373,6 +373,97 @@ def build_order_query(
     return query.limit(max(1, min(limit, 5000))).offset(max(0, offset))
 
 
+def _order_amount(order: Order) -> Decimal:
+    """Amount of an order as on its invoice: lines minus line discounts minus the general discount."""
+    lines = sum((line.quantity * line.price - (line.discount or Decimal(0)) for line in order.items), Decimal(0))
+    return max(Decimal(0), lines - (order.discount_amount or Decimal(0))).quantize(Decimal("0.01"))
+
+
+@router.get("/orders/my-stats")
+async def my_order_stats(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    seller_id: int | None = None,
+    user: User = Depends(require_section("orders")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Personal results of an employee: orders they created and orders delivered in the period.
+
+    Couriers and other employees always see only their own numbers; an admin may pass
+    ``seller_id`` to look at another employee.
+    """
+    if seller_id is not None and seller_id != user.id and user.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="Можно смотреть только свой результат")
+    employee_id = seller_id or user.id
+    employee = await session.get(User, employee_id)
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Сотрудник не найден")
+    tz = get_app_timezone()
+    start = to_db_datetime(datetime.combine(date_from, datetime_time.min, tzinfo=tz)) if date_from else None
+    end = to_db_datetime(datetime.combine(date_to, datetime_time.max, tzinfo=tz)) if date_to else None
+
+    created_query = select(Order).options(selectinload(Order.items)).where(Order.courier_id == employee_id)
+    if start:
+        created_query = created_query.where(Order.created_at >= start)
+    if end:
+        created_query = created_query.where(Order.created_at <= end)
+    created_orders = (await session.execute(created_query)).scalars().all()
+    by_status = {status.value: 0 for status in OrderStatus}
+    created_amount = Decimal(0)
+    for order in created_orders:
+        status_value = order.status.value if hasattr(order.status, "value") else str(order.status)
+        by_status[status_value] = by_status.get(status_value, 0) + 1
+        if status_value != OrderStatus.REJECTED.value:
+            created_amount += _order_amount(order)
+
+    # Delivered orders are counted by the day of delivery (sale date), like the seller report.
+    delivered_at = func.coalesce(Sale.created_at, Order.delivered_at, Order.created_at)
+    delivered_query = (
+        select(Order, Sale)
+        .outerjoin(Sale, Sale.id == Order.sale_id)
+        .options(selectinload(Order.items))
+        .where(Order.courier_id == employee_id, Order.status == OrderStatus.DELIVERED)
+    )
+    if start:
+        delivered_query = delivered_query.where(delivered_at >= start)
+    if end:
+        delivered_query = delivered_query.where(delivered_at <= end)
+    delivered_count = 0
+    delivered_amount = paid_amount = debt_amount = Decimal(0)
+    clients: set[int] = set()
+    for order, sale in (await session.execute(delivered_query)).all():
+        delivered_count += 1
+        if order.client_id is not None:
+            clients.add(order.client_id)
+        if sale is not None:
+            delivered_amount += Decimal(sale.total_amount or 0)
+            paid_amount += Decimal(sale.paid_amount or 0)
+            debt_amount += Decimal(sale.debt_amount or 0)
+        else:
+            delivered_amount += _order_amount(order)
+
+    def money(value: Decimal) -> str:
+        return str(value.quantize(Decimal("0.01")))
+
+    return {
+        "seller_id": employee.id,
+        "seller_name": employee.full_name or employee.username,
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+        "created_count": len(created_orders),
+        "created_amount": money(created_amount),
+        "pending_count": by_status.get(OrderStatus.PENDING.value, 0),
+        "accepted_count": by_status.get(OrderStatus.ACCEPTED.value, 0) + by_status.get(OrderStatus.IN_PROGRESS.value, 0),
+        "in_transit_count": by_status.get(OrderStatus.IN_TRANSIT.value, 0),
+        "rejected_count": by_status.get(OrderStatus.REJECTED.value, 0),
+        "delivered_count": delivered_count,
+        "delivered_amount": money(delivered_amount),
+        "paid_amount": money(paid_amount),
+        "debt_amount": money(debt_amount),
+        "clients_count": len(clients),
+    }
+
+
 @router.get("/orders")
 async def list_orders(
     status: OrderStatus | None = None,

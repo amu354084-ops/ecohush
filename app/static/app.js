@@ -577,7 +577,54 @@ function updateOrderTotal() {
   if (summary) summary.textContent = `Общая сумма заказа: ${total.toFixed(2)} сом`;
 }
 
+function myResultsPeriod(value) {
+  const today = new Date();
+  const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  if (value === 'today') return { from: iso(today), to: iso(today) };
+  if (value === 'week') return { from: iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6)), to: iso(today) };
+  if (value === 'prev') {
+    return {
+      from: iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+      to: iso(new Date(today.getFullYear(), today.getMonth(), 0)),
+    };
+  }
+  if (value === 'all') return { from: '', to: '' };
+  return { from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: iso(today) };
+}
+
+// "Мой результат": orders the employee gave and what was delivered, paid and left as debt.
+async function loadMyResults() {
+  const card = document.getElementById('my-results-card');
+  if (!card) return;
+  const period = myResultsPeriod(document.getElementById('my-results-period')?.value || 'month');
+  const params = new URLSearchParams();
+  if (period.from) params.set('date_from', period.from);
+  if (period.to) params.set('date_to', period.to);
+  const sellerId = document.getElementById('order-seller-filter')?.value;
+  if (sellerId && sessionStorage.getItem('erp_role') === 'ADMIN') params.set('seller_id', sellerId);
+  const data = await fetchJson(`/api/v1/orders/my-stats?${params.toString()}`);
+  if (!data || data.detail) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  const isOwn = !sellerId || sessionStorage.getItem('erp_role') !== 'ADMIN';
+  set('my-results-title', isOwn ? 'Мой результат' : `Результат: ${data.seller_name}`);
+  set('my-created-count', String(data.created_count));
+  set('my-created-amount', `${formatMoney(data.created_amount)}`);
+  set('my-delivered-count', String(data.delivered_count));
+  set('my-delivered-amount', `${formatMoney(data.delivered_amount)}`);
+  set('my-paid-amount', formatMoney(data.paid_amount));
+  set('my-debt-amount', formatMoney(data.debt_amount));
+  set('my-active-count', String(data.pending_count + data.accepted_count + data.in_transit_count));
+  set('my-active-detail', `ждут ${data.pending_count} / приняты ${data.accepted_count} / в пути ${data.in_transit_count}`);
+  set('my-clients-count', String(data.clients_count));
+  set('my-rejected-detail', `отклонено: ${data.rejected_count}`);
+}
+
 async function loadOrders(status = state.orderStatus) {
+  loadMyResults();
   if (status !== state.orderStatus) state.ordersPage = 0;
   state.orderStatus = status;
   const sellerFilter = document.getElementById('order-seller-filter');
@@ -2339,6 +2386,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bindIfExists('add-order-line', addOrderLine);
   bindIfExists('logout-button', logout);
   bindIfExists('refresh-orders', () => loadOrders());
+  document.getElementById('my-results-period')?.addEventListener('change', loadMyResults);
   let ordersSearchTimer;
   ['orders-search', 'orders-date-from', 'orders-date-to', 'orders-sort'].forEach((id) => {
     const input = document.getElementById(id);
