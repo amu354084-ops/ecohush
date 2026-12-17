@@ -708,7 +708,7 @@ async function loadOrders(status = state.orderStatus) {
   const previous = document.getElementById('orders-prev');
   const next = document.getElementById('orders-next');
   const pageLabel = document.getElementById('orders-page-label');
-  if (pagination) pagination.hidden = !Array.isArray(data) || !data.length;
+  if (pagination) pagination.hidden = state.ordersPage <= 0 && (!Array.isArray(data) || !data.length);
   if (previous) previous.disabled = state.ordersPage <= 0;
   if (next) next.disabled = !Array.isArray(data) || data.length < 10;
   if (pageLabel) pageLabel.textContent = `Страница ${state.ordersPage + 1}`;
