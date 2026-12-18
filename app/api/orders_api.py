@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth_dependencies import ALL_PERMISSIONS, SECTION_DEFAULT_ROLES, current_user, get_session, require_roles, require_section, user_permissions
-from app.models.schema import Counterparty, Item, ItemType, Order, OrderItem, OrderPaymentType, OrderStatus, Sale, User
+from app.models.schema import Counterparty, Item, ItemType, Order, OrderItem, OrderPaymentType, OrderStatus, Sale, User, WarehouseType
 from app.services.auth import create_token, hash_password, verify_password
 from app.services.debtors import client_debt_total
 from app.services.invoice import invoice_html
@@ -159,7 +159,11 @@ async def order_catalog(_: User = Depends(require_section("orders")), session: A
     )).scalars().all()
     catalog = []
     for item in items:
-        active_batches = [batch for batch in item.batches if batch.remaining_qty > 0 and batch.sale_price > 0]
+        # Same batches as create/update order use: finished-goods warehouse, oldest first.
+        active_batches = [
+            batch for batch in item.batches
+            if batch.warehouse_id == WarehouseType.FINISHED and batch.remaining_qty > 0 and batch.sale_price > 0
+        ]
         if not active_batches:
             continue
         batch = min(active_batches, key=lambda value: (value.created_at, value.id))
