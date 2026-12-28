@@ -1437,7 +1437,143 @@ async function loadFinance() {
   }
 }
 
+function fillSellerReportMonths() {
+  const select = document.getElementById('seller-report-month');
+  if (!select || select.options.length) return;
+  const today = new Date();
+  for (let back = 0; back < 12; back += 1) {
+    const month = new Date(today.getFullYear(), today.getMonth() - back, 1);
+    const name = month.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+    select.add(new Option(name, `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`));
+  }
+  select.add(new Option('Всё время', ''));
+}
+
+function sellerReportParams() {
+  const params = new URLSearchParams();
+  const month = document.getElementById('seller-report-month')?.value;
+  if (month) {
+    const [year, number] = month.split('-').map(Number);
+    params.set('date_from', `${month}-01`);
+    params.set('date_to', `${month}-${String(new Date(year, number, 0).getDate()).padStart(2, '0')}`);
+  }
+  return params;
+}
+
+function sellerTable(tableId, headers, rows, emptyText) {
+  const table = document.getElementById(tableId);
+  if (!table) return;
+  table.innerHTML = rows.length
+    ? `<tr>${headers.map((text) => `<th>${escapeHtml(text)}</th>`).join('')}</tr>${rows.join('')}`
+    : `<tr><td class="clients-empty">${escapeHtml(emptyText)}</td></tr>`;
+}
+
+function renderSellerReport() {
+  const report = window.sellerReport;
+  if (!report) return;
+  const selected = document.getElementById('seller-report-seller')?.value || '';
+  const mine = (row) => !selected || String(row.seller_id) === selected;
+  const sellers = report.sellers.filter(mine);
+  const cells = (values) => values.map((value) => `<td>${escapeHtml(value)}</td>`).join('');
+  const sum = (rows, key) => rows.reduce((total, row) => total + Number(row[key] || 0), 0);
+  const sellerRow = (row, values) => `<tr data-seller="${escapeHtml(row.seller_id)}"><td><button type="button" class="seller-link">${escapeHtml(row.seller_name)}</button></td>${cells(values)}</tr>`;
+  const totalRow = (values) => `<tr class="total-row">${cells(['ИТОГО', ...values])}</tr>`;
+  const day = (value) => String(value || '').slice(0, 10).split('-').reverse().join('.');
+
+  const debtRows = sellers.map((row) => sellerRow(row, [
+    row.sales_count, formatMoney(row.sales_amount), formatMoney(row.paid_amount), row.debt_count,
+    formatMoney(row.debt_amount), row.overdue_count, formatMoney(row.overdue_amount),
+  ]));
+  if (sellers.length > 1) {
+    debtRows.push(totalRow([
+      sum(sellers, 'sales_count'), formatMoney(sum(sellers, 'sales_amount')), formatMoney(sum(sellers, 'paid_amount')),
+      sum(sellers, 'debt_count'), formatMoney(sum(sellers, 'debt_amount')),
+      sum(sellers, 'overdue_count'), formatMoney(sum(sellers, 'overdue_amount')),
+    ]));
+  }
+  const days = report.overdue_days;
+  sellerTable('seller-debts-table', ['Продавец', 'Продаж', 'Сумма', 'Оплачено', 'Долгов', 'Сумма долга',
+    `Старше ${days} дней`, `Сумма старше ${days} дней`], debtRows, 'За этот месяц продаж нет.');
+
+  const withShops = sellers.filter((row) => row.new_shops > 0);
+  const shopRows = withShops.map((row) => sellerRow(row, [row.new_shops, formatMoney(row.new_shops_amount)]));
+  if (withShops.length > 1) shopRows.push(totalRow([sum(withShops, 'new_shops'), formatMoney(sum(withShops, 'new_shops_amount'))]));
+  sellerTable('seller-shops-table', ['Продавец', 'Новых магазинов', 'Сумма их покупок'], shopRows, 'Новых магазинов нет.');
+
+  document.getElementById('seller-debt-details').hidden = !selected;
+  document.getElementById('seller-shop-details').hidden = !selected;
+  if (selected) {
+    const name = sellers[0]?.seller_name || '';
+    document.getElementById('seller-debt-details-title').textContent = `Неоплаченные продажи: ${name}`;
+    sellerTable('seller-debt-details-table', ['Магазин', 'Телефон', 'Накладная', 'Дата', 'Дней прошло', 'Сумма', 'Оплачено', 'Остаток долга'],
+      report.debts.filter(mine).map((row) => `<tr${row.overdue ? ' class="overdue"' : ''}>${cells([
+        row.client_name, row.client_phone, row.document, day(row.created_at), row.days,
+        formatMoney(row.total_amount), formatMoney(row.paid_amount), formatMoney(row.debt_amount),
+      ])}</tr>`), 'Долгов нет.');
+    sellerTable('seller-shop-details-table', ['Магазин', 'Телефон', 'Первая покупка', 'Сумма покупок'],
+      report.new_shops.filter(mine).map((row) => `<tr>${cells([
+        row.client_name, row.client_phone, day(row.first_sale_at), formatMoney(row.amount),
+      ])}</tr>`), 'Новых магазинов нет.');
+  }
+  document.querySelectorAll('#seller-report-card tr[data-seller]').forEach((row) => row.addEventListener('click', () => {
+    const select = document.getElementById('seller-report-seller');
+    select.value = select.value === row.dataset.seller ? '' : row.dataset.seller;
+    renderSellerReport();
+  }));
+}
+
+// "Продавцы": sales, debts older than 14 days and new shops of every seller.
+async function loadSellerReport() {
+  const select = document.getElementById('seller-report-seller');
+  if (!select) return;
+  fillSellerReportMonths();
+  const query = sellerReportParams().toString();
+  const report = await fetchJson(`/api/v1/reports/sellers?${query}`);
+  if (query !== sellerReportParams().toString()) return; // another month was chosen meanwhile
+  const status = document.getElementById('seller-report-status');
+  const failed = !Array.isArray(report?.sellers);
+  status.hidden = !failed;
+  if (failed) setStatus('seller-report-status', `Не удалось загрузить отчёт: ${report?.detail || 'нет ответа'}`, 'error');
+  window.sellerReport = failed ? { overdue_days: 14, sellers: [], debts: [], new_shops: [] } : report;
+  const previous = select.value;
+  select.innerHTML = '<option value="">Все продавцы</option>' + window.sellerReport.sellers
+    .map((row) => `<option value="${escapeHtml(row.seller_id)}">${escapeHtml(row.seller_name)}</option>`).join('');
+  select.value = previous;
+  if (select.selectedIndex < 0) select.value = '';
+  renderSellerReport();
+}
+
+async function downloadSellerReport() {
+  const button = document.getElementById('download-seller-report');
+  if (button.disabled) return;
+  const params = sellerReportParams();
+  const seller = document.getElementById('seller-report-seller')?.value;
+  if (seller) params.set('seller_id', seller);
+  const oldText = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Формирование файла...';
+  const status = document.getElementById('seller-report-status');
+  try {
+    const response = await authenticatedFetch(`/api/v1/reports/sellers/export?${params.toString()}`);
+    if (!response.ok) throw new Error((await safeJson(response)).detail || response.statusText);
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Продавцы_${document.getElementById('seller-report-month')?.value || 'всё_время'}.xlsx`;
+    link.click();
+    URL.revokeObjectURL(url);
+    status.hidden = true;
+  } catch (error) {
+    status.hidden = false;
+    setStatus('seller-report-status', `Не удалось скачать файл: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = oldText;
+  }
+}
+
 async function loadReports() {
+  loadSellerReport();
   const params = new URLSearchParams();
   const dateFrom = document.getElementById('report-date-from')?.value;
   const dateTo = document.getElementById('report-date-to')?.value;
@@ -3444,6 +3580,9 @@ document.addEventListener('DOMContentLoaded', () => {
     loadFinance();
   });
   bindIfExists('refresh-reports', loadReports);
+  document.getElementById('seller-report-month')?.addEventListener('change', loadSellerReport);
+  document.getElementById('seller-report-seller')?.addEventListener('change', renderSellerReport);
+  bindIfExists('download-seller-report', downloadSellerReport);
   ['report-date-from', 'report-date-to'].forEach((id) => {
     const input = document.getElementById(id);
     if (input) input.addEventListener('change', loadReports);

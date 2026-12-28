@@ -16,6 +16,7 @@ from app.models.schema import PayrollEntry, PayrollPenalty, Sale, SaleItem, Over
 from app.services.localization import display_label
 from app.services.reports import build_pnl_summary, returned_sale_condition
 from app.services.sale_lines import sale_line_amounts
+from app.services.seller_reports import build_seller_report, build_seller_workbook
 from app.services.google_sheets import sync_report_sections
 from app.services.timezone import get_app_timezone, to_db_datetime
 
@@ -267,6 +268,42 @@ async def products_sold_report(
         }
         for row in rows
     ]
+
+
+def _seller_report_json(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: str(value) if isinstance(value, Decimal) else value.isoformat() if isinstance(value, datetime) else value
+        for key, value in row.items()
+    }
+
+
+@router.get("/sellers")
+async def seller_report(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    session: AsyncSession = session_dependency,
+) -> dict[str, Any]:
+    """Sales, unpaid/overdue debt and new shops per seller."""
+    report = await build_seller_report(session, date_from, date_to)
+    return {
+        key: [_seller_report_json(row) for row in value] if isinstance(value, list) else value
+        for key, value in report.items()
+    }
+
+
+@router.get("/sellers/export")
+async def export_seller_report(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    seller_id: int | None = None,
+    session: AsyncSession = session_dependency,
+) -> Response:
+    report = await build_seller_report(session, date_from, date_to)
+    return Response(
+        content=build_seller_workbook(report, date_from, date_to, seller_id),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=sellers_report.xlsx"},
+    )
 
 
 @router.get("/export_excel")

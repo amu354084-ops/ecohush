@@ -1673,6 +1673,62 @@
       }
     }
 
+    /* ===== Seller report in Reports ===== */
+    .seller-report-filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 12px;
+    }
+
+    .seller-report-filters .field,
+    .seller-report-filters button {
+      margin: 0;
+    }
+
+    /* Only the tables scroll sideways, the filters and headings stay in place. */
+    .seller-report-scroll {
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    #seller-report-card h4 {
+      margin: 16px 0 8px;
+    }
+
+    #seller-report-card tr[data-seller] {
+      cursor: pointer;
+    }
+
+    #seller-report-card .seller-link {
+      width: auto;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: #1d4ed8;
+      font: inherit;
+      font-weight: 700;
+      text-align: left;
+      text-decoration: underline;
+    }
+
+    #seller-report-card .overdue td {
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+
+    #seller-report-card .total-row td {
+      font-weight: 700;
+    }
+
+    .seller-report-note {
+      margin: 14px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
     /* ===== Phone layout (only screens up to 600px; desktop is not affected) ===== */
     @media (max-width: 600px) {
       /* Forms used to stretch the single grid column to their widest field and were cut off on the right. */
@@ -2745,6 +2801,32 @@
         <div class="card" style="margin-top:18px;">
           <h4>Продажи по товарам</h4>
           <table class="table" id="products-sold-table"></table>
+        </div>
+        <div class="card" style="margin-top:18px;" id="seller-report-card">
+          <h4>Продавцы: долги и новые магазины</h4>
+          <div class="seller-report-filters">
+            <div class="field"><label for="seller-report-month">Месяц</label><select id="seller-report-month"></select></div>
+            <div class="field"><label for="seller-report-seller">Продавец</label><select id="seller-report-seller">
+                <option value="">Все продавцы</option>
+              </select></div>
+            <button id="download-seller-report" class="button-second" type="button">Скачать Excel</button>
+          </div>
+          <div class="status-box" id="seller-report-status" hidden></div>
+          <h4>Продажи и долги</h4>
+          <div class="seller-report-scroll"><table class="table" id="seller-debts-table"></table></div>
+          <div id="seller-debt-details" hidden>
+            <h4 id="seller-debt-details-title">Неоплаченные продажи</h4>
+            <div class="seller-report-scroll"><table class="table" id="seller-debt-details-table"></table></div>
+          </div>
+          <h4>Новые магазины</h4>
+          <div class="seller-report-scroll"><table class="table" id="seller-shops-table"></table></div>
+          <div id="seller-shop-details" hidden>
+            <h4>Список новых магазинов</h4>
+            <div class="seller-report-scroll"><table class="table" id="seller-shop-details-table"></table></div>
+          </div>
+          <p class="seller-report-note">Нажмите на продавца, чтобы увидеть его магазины. Долги показаны на сегодня.
+            Красным отмечены долги старше 14 дней. «Без продавца»: продажи без заявки и долги, добавленные вручную.
+            Новый магазин: первая покупка в программе была в выбранном месяце.</p>
         </div>
       </div>
     </section>
